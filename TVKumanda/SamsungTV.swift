@@ -7,6 +7,11 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
     @Published var status = "TV'nin IP adresini girip Bağlan'a basın."
     @Published var connected = false
     @Published var ip: String = UserDefaults.standard.string(forKey: "tv_ip") ?? ""
+    @Published var apps: [TVApp] = []
+    @Published var imeActive = false
+
+    /// Kayıt sırasında her komut buraya bildirilir (hızlı buton kaydı).
+    var onAction: ((Step) -> Void)?
 
     private var task: URLSessionWebSocketTask?
     private lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
@@ -43,14 +48,38 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         connected = false
     }
 
-    func send(_ key: String) {
-        guard let task, connected else { status = "Önce TV'ye bağlanın."; return }
-        let msg: [String: Any] = [
-            "method": "ms.remote.control",
-            "params": ["Cmd": "Click", "DataOfCmd": key, "Option": "false", "TypeOfRemote": "SendRemoteKey"]
-        ]
-        let data = try! JSONSerialization.data(withJSONObject: msg)
-        task.send(.string(String(data: data, encoding: .utf8)!)) { [weak self] err in
+    func send(_ key: String) { perform(.key(key)) }
+
+    /// Komutu TV'ye gönderir; record=true ise kayda da eklenir.
+    func perform(_ step: Step, record: Bool = true) {
+        guard connected else { status = "Önce TV'ye bağlanın."; return }
+        switch step {
+        case .key(let key):
+            emit(["method": "ms.remote.control",
+                  "params": ["Cmd": "Click", "DataOfCmd": key, "Option": "false", "TypeOfRemote": "SendRemoteKey"]])
+        case .text(let text):
+            let b64 = Data(text.utf8).base64EncodedString()
+            emit(["method": "ms.remote.control",
+                  "params": ["Cmd": b64, "DataOfCmd": "base64", "TypeOfRemote": "SendInputString"]])
+        case .textEnd:
+            emit(["method": "ms.remote.control", "params": ["TypeOfRemote": "SendInputEnd"]])
+        case .app(let id, let type, _):
+            emit(["method": "ms.channel.emit",
+                  "params": ["event": "ed.apps.launch", "to": "host",
+                             "data": ["appId": id, "action_type": type == 2 ? "DEEP_LINK" : "NATIVE_LAUNCH"]]])
+        }
+        if record { onAction?(step) }
+    }
+
+    func fetchApps() {
+        guard connected else { status = "Önce TV'ye bağlanın."; return }
+        emit(["method": "ms.channel.emit", "params": ["event": "ed.installedApp.get", "to": "host"]])
+    }
+
+    private func emit(_ obj: [String: Any]) {
+        guard let task, let data = try? JSONSerialization.data(withJSONObject: obj),
+              let text = String(data: data, encoding: .utf8) else { return }
+        task.send(.string(text)) { [weak self] err in
             if err != nil { DispatchQueue.main.async { self?.lost() } }
         }
     }
@@ -78,6 +107,17 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
             if let data = obj["data"] as? [String: Any], let t = data["token"] as? String { token = t }
             connected = true
             status = "Bağlandı: \(ip)"
+        case "ed.installedApp.get":
+            if let data = obj["data"] as? [String: Any], let list = data["data"] as? [[String: Any]] {
+                apps = list.compactMap { a in
+                    guard let id = a["appId"] as? String, let name = a["name"] as? String else { return nil }
+                    return TVApp(id: id, name: name, type: (a["app_type"] as? Int) ?? 2)
+                }.sorted { $0.name.lowercased() < $1.name.lowercased() }
+            }
+        case "ms.remote.imeStart":
+            imeActive = true
+        case "ms.remote.imeEnd":
+            imeActive = false
         case "ms.channel.unauthorized":
             connected = false
             status = "TV izin vermedi. TV'de Ayarlar > Genel > Harici Cihaz Yöneticisi > Cihaz Bağlantı Yöneticisi'nden izin verin."
@@ -113,4 +153,18 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
             completionHandler(.performDefaultHandling, nil)
         }
     }
+}
+
+struct TVApp: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let type: Int
+}
+
+/// Bir kumanda komutu: tuş, uygulama açma ya da yazı.
+enum Step: Codable, Hashable {
+    case key(String)
+    case app(id: String, type: Int, name: String)
+    case text(String)
+    case textEnd
 }
