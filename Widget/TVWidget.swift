@@ -110,41 +110,34 @@ struct TVRemoteWidget: Widget {
 // MARK: - Kilit ekranı / Denetim Merkezi düğmeleri (iOS 18+)
 
 @available(iOS 18.0, *)
-struct KeyControl: ControlWidget {
-    let kind: String
-    let key: String
-    let title: String
-    let symbol: String
-
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: kind) {
-            ControlWidgetButton(action: WidgetKeyIntent(key, ip: nil)) {
-                Label(title, systemImage: symbol)
-            }
+func keyControl(_ kind: String, _ key: String, _ title: String, _ symbol: String) -> some ControlWidgetConfiguration {
+    StaticControlConfiguration(kind: kind) {
+        ControlWidgetButton(action: WidgetKeyIntent(key, ip: nil)) {
+            Label(title, systemImage: symbol)
         }
-        .displayName(LocalizedStringResource(stringLiteral: title))
     }
+    .displayName(LocalizedStringResource(stringLiteral: title))
 }
 
 @available(iOS 18.0, *)
 struct VolUpControl: ControlWidget {
-    var body: some ControlWidgetConfiguration { KeyControl(kind: "tv.volup", key: "KEY_VOLUP", title: "TV Ses +", symbol: "speaker.plus.fill").body }
+    var body: some ControlWidgetConfiguration { keyControl("tv.volup", "KEY_VOLUP", "TV Ses +", "speaker.plus.fill") }
 }
 @available(iOS 18.0, *)
 struct VolDownControl: ControlWidget {
-    var body: some ControlWidgetConfiguration { KeyControl(kind: "tv.voldown", key: "KEY_VOLDOWN", title: "TV Ses −", symbol: "speaker.minus.fill").body }
+    var body: some ControlWidgetConfiguration { keyControl("tv.voldown", "KEY_VOLDOWN", "TV Ses −", "speaker.minus.fill") }
 }
 @available(iOS 18.0, *)
 struct ChUpControl: ControlWidget {
-    var body: some ControlWidgetConfiguration { KeyControl(kind: "tv.chup", key: "KEY_CHUP", title: "TV Kanal +", symbol: "chevron.up.circle.fill").body }
+    var body: some ControlWidgetConfiguration { keyControl("tv.chup", "KEY_CHUP", "TV Kanal +", "chevron.up.circle.fill") }
 }
 @available(iOS 18.0, *)
 struct ChDownControl: ControlWidget {
-    var body: some ControlWidgetConfiguration { KeyControl(kind: "tv.chdown", key: "KEY_CHDOWN", title: "TV Kanal −", symbol: "chevron.down.circle.fill").body }
+    var body: some ControlWidgetConfiguration { keyControl("tv.chdown", "KEY_CHDOWN", "TV Kanal −", "chevron.down.circle.fill") }
 }
 @available(iOS 18.0, *)
 struct MuteControl: ControlWidget {
-    var body: some ControlWidgetConfiguration { KeyControl(kind: "tv.mute", key: "KEY_MUTE", title: "TV Sessiz", symbol: "speaker.slash.fill").body }
+    var body: some ControlWidgetConfiguration { keyControl("tv.mute", "KEY_MUTE", "TV Sessiz", "speaker.slash.fill") }
 }
 
 @main
