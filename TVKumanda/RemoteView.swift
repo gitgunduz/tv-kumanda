@@ -40,6 +40,8 @@ struct RemoteView: View {
             }
             .padding(.horizontal, 8)
 
+            if !tv.apps.isEmpty { AppStrip(tv: tv) }
+
             Button { showExtra = true } label: {
                 Label("Ekstra", systemImage: "square.grid.2x2.fill")
                     .font(.headline)
@@ -123,11 +125,53 @@ struct RemoteView: View {
     }
 }
 
+// MARK: - Uygulama şeridi
+
+struct AppStrip: View {
+    @ObservedObject var tv: SamsungTV
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(tv.apps) { app in
+                    Button { tv.perform(.app(id: app.id, type: app.type, name: app.name)) } label: {
+                        AppIcon(app: app, data: tv.icons[app.id])
+                    }
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .frame(height: 62)
+    }
+}
+
+struct AppIcon: View {
+    let app: TVApp
+    let data: Data?
+    var size: CGFloat = 60
+
+    var body: some View {
+        Group {
+            if let data, let img = UIImage(data: data) {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Color(hue: Double(abs(app.name.hashValue % 360)) / 360, saturation: 0.55, brightness: 0.45)
+                    Text(String(app.name.prefix(2))).font(.headline.bold())
+                }
+            }
+        }
+        .frame(width: size * 1.45, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .accessibilityLabel(app.name)
+    }
+}
+
 // MARK: - Büyük yön tuşları
 
 struct DPad: View {
     @ObservedObject var tv: SamsungTV
-    private let size: CGFloat = 290
+    private let size: CGFloat = 270
 
     var body: some View {
         ZStack {
@@ -187,7 +231,7 @@ struct Rocker: View {
         HoldButton(repeats: true, action: { tv.send(key) }) { pressed in
             Image(systemName: symbol)
                 .font(.system(size: 30, weight: .bold))
-                .frame(width: 96, height: 84)
+                .frame(width: 96, height: 76)
                 .background(pressed ? Color.white.opacity(0.12) : Color.clear)
         }
     }
@@ -299,17 +343,17 @@ struct ExtraPanel: View {
 
                     section("Uygulamalar") {
                         if tv.apps.isEmpty {
-                            Button("TV'deki uygulamaları getir") { tv.fetchApps() }
+                            Button("TV'deki uygulamaları yenile") { tv.fetchApps() }
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(keyBG).clipShape(RoundedRectangle(cornerRadius: 12))
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10)], spacing: 10) {
                                 ForEach(tv.apps) { app in
                                     Button { tv.perform(.app(id: app.id, type: app.type, name: app.name)) } label: {
-                                        Text(app.name).font(.footnote.bold()).lineLimit(2)
-                                            .multilineTextAlignment(.center)
-                                            .frame(maxWidth: .infinity, minHeight: 52)
-                                            .background(keyBG).clipShape(RoundedRectangle(cornerRadius: 12))
+                                        VStack(spacing: 4) {
+                                            AppIcon(app: app, data: tv.icons[app.id], size: 54)
+                                            Text(app.name).font(.caption2).lineLimit(1)
+                                        }
                                     }
                                 }
                             }

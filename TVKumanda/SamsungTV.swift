@@ -9,6 +9,11 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
     @Published var ip: String = UserDefaults.standard.string(forKey: "tv_ip") ?? ""
     @Published var apps: [TVApp] = []
     @Published var imeActive = false
+    @Published var icons: [String: Data] = [:]
+
+    private var iconQueue: [TVApp] = []
+    private var iconPending: TVApp?
+    private var iconTimer: Timer?
 
     /// Kayıt sırasında her komut buraya bildirilir (hızlı buton kaydı).
     var onAction: ((Step) -> Void)?
@@ -76,6 +81,35 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         emit(["method": "ms.channel.emit", "params": ["event": "ed.installedApp.get", "to": "host"]])
     }
 
+    // ---- Uygulama logoları: TV'den tek tek istenir, telefonda saklanır ----
+    private func loadIcons() {
+        iconQueue = []
+        for app in apps {
+            if let d = try? Data(contentsOf: Self.iconURL(app.id)) { icons[app.id] = d }
+            else if app.icon != nil { iconQueue.append(app) }
+        }
+        if iconPending == nil { requestNextIcon() }
+    }
+
+    private func requestNextIcon() {
+        iconTimer?.invalidate()
+        iconPending = nil
+        guard connected, !iconQueue.isEmpty else { return }
+        let app = iconQueue.removeFirst()
+        iconPending = app
+        emit(["method": "ms.channel.emit",
+              "params": ["event": "ed.apps.icon", "to": "host", "data": ["iconPath": app.icon ?? ""]]])
+        iconTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            self?.requestNextIcon()
+        }
+    }
+
+    static func iconURL(_ appId: String) -> URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let safe = appId.replacingOccurrences(of: "/", with: "_")
+        return dir.appendingPathComponent("icon_\(safe).png")
+    }
+
     private func emit(_ obj: [String: Any]) {
         guard let task, let data = try? JSONSerialization.data(withJSONObject: obj),
               let text = String(data: data, encoding: .utf8) else { return }
@@ -107,13 +141,22 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
             if let data = obj["data"] as? [String: Any], let t = data["token"] as? String { token = t }
             connected = true
             status = "Bağlandı: \(ip)"
+            fetchApps()
         case "ed.installedApp.get":
             if let data = obj["data"] as? [String: Any], let list = data["data"] as? [[String: Any]] {
                 apps = list.compactMap { a in
                     guard let id = a["appId"] as? String, let name = a["name"] as? String else { return nil }
-                    return TVApp(id: id, name: name, type: (a["app_type"] as? Int) ?? 2)
-                }.sorted { $0.name.lowercased() < $1.name.lowercased() }
+                    return TVApp(id: id, name: name, type: (a["app_type"] as? Int) ?? 2, icon: a["icon"] as? String)
+                }
+                loadIcons()
             }
+        case "ed.apps.icon":
+            if let app = iconPending, let data = obj["data"] as? [String: Any],
+               let b64 = data["imageBase64"] as? String, let img = Data(base64Encoded: b64) {
+                icons[app.id] = img
+                try? img.write(to: Self.iconURL(app.id))
+            }
+            requestNextIcon()
         case "ms.remote.imeStart":
             imeActive = true
         case "ms.remote.imeEnd":
@@ -159,6 +202,7 @@ struct TVApp: Identifiable, Hashable {
     let id: String
     let name: String
     let type: Int
+    var icon: String? = nil
 }
 
 /// Bir kumanda komutu: tuş, uygulama açma ya da yazı.
