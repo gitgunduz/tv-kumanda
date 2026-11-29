@@ -23,6 +23,11 @@ final class Macros: ObservableObject {
     private var lastTime = Date()
     private let storeKey = "quick_buttons"
 
+    static func load() -> [QuickButton] {
+        guard let data = UserDefaults.standard.data(forKey: "quick_buttons") else { return [] }
+        return (try? JSONDecoder().decode([QuickButton].self, from: data)) ?? []
+    }
+
     init() {
         if let data = UserDefaults.standard.data(forKey: storeKey),
            let list = try? JSONDecoder().decode([QuickButton].self, from: data) {
@@ -85,5 +90,6 @@ final class Macros: ObservableObject {
         if let data = try? JSONEncoder().encode(buttons) {
             UserDefaults.standard.set(data, forKey: storeKey)
         }
+        TVKumandaShortcuts.updateAppShortcutParameters()
     }
 }

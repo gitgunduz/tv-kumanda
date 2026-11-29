@@ -1,18 +1,22 @@
 name: TVKumanda
 options:
   bundleIdPrefix: com.gokhun
+  developmentLanguage: tr
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
 targets:
   TVKumanda:
     type: application
     platform: iOS
-    sources: [TVKumanda]
+    sources: [TVKumanda, Shared]
+    dependencies:
+      - target: TVKumandaWidget
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gokhun.tvkumanda
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "2"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
@@ -26,3 +30,24 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UILaunchScreen: {}
+  TVKumandaWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gokhun.tvkumanda.widget
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "2"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: TV Kumanda
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "TV'ye bağlanmak için yerel ağ kullanılır."
+    info:
+      path: Widget/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

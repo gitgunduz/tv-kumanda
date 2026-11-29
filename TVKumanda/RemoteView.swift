@@ -276,7 +276,6 @@ struct HoldButton<Content: View>: View {
                     .onChanged { _ in
                         guard !pressed else { return }
                         pressed = true
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         action()
                         if repeats {
                             timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { _ in

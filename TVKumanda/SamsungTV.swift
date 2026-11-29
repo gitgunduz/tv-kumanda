@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Samsung Smart TV (2016+) Wi‑Fi uzaktan kumanda API'si.
 /// TV ile telefon aynı Wi‑Fi ağında olmalı.
@@ -57,22 +58,9 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
 
     /// Komutu TV'ye gönderir; record=true ise kayda da eklenir.
     func perform(_ step: Step, record: Bool = true) {
+        if record { Haptics.tap() }
         guard connected else { status = "Önce TV'ye bağlanın."; return }
-        switch step {
-        case .key(let key):
-            emit(["method": "ms.remote.control",
-                  "params": ["Cmd": "Click", "DataOfCmd": key, "Option": "false", "TypeOfRemote": "SendRemoteKey"]])
-        case .text(let text):
-            let b64 = Data(text.utf8).base64EncodedString()
-            emit(["method": "ms.remote.control",
-                  "params": ["Cmd": b64, "DataOfCmd": "base64", "TypeOfRemote": "SendInputString"]])
-        case .textEnd:
-            emit(["method": "ms.remote.control", "params": ["TypeOfRemote": "SendInputEnd"]])
-        case .app(let id, let type, _):
-            emit(["method": "ms.channel.emit",
-                  "params": ["event": "ed.apps.launch", "to": "host",
-                             "data": ["appId": id, "action_type": type == 2 ? "DEEP_LINK" : "NATIVE_LAUNCH"]]])
-        }
+        emit(step.message)
         if record { onAction?(step) }
     }
 
@@ -102,6 +90,12 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         iconTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
             self?.requestNextIcon()
         }
+    }
+
+    private func saveAppsForShortcuts() {
+        let list = apps.map { ["id": $0.id, "name": $0.name, "type": $0.type] as [String: Any] }
+        UserDefaults.standard.set(list, forKey: "tv_apps")
+        TVKumandaShortcuts.updateAppShortcutParameters()
     }
 
     static func iconURL(_ appId: String) -> URL {
@@ -149,6 +143,7 @@ final class SamsungTV: NSObject, ObservableObject, URLSessionWebSocketDelegate {
                     return TVApp(id: id, name: name, type: (a["app_type"] as? Int) ?? 2, icon: a["icon"] as? String)
                 }
                 loadIcons()
+                saveAppsForShortcuts()
             }
         case "ed.apps.icon":
             if let app = iconPending, let data = obj["data"] as? [String: Any],
@@ -211,4 +206,26 @@ enum Step: Codable, Hashable {
     case app(id: String, type: Int, name: String)
     case text(String)
     case textEnd
+}
+
+extension Step {
+    var message: [String: Any] {
+        switch self {
+        case .key(let key):
+            return TVQuick.keyMessage(key)
+        case .text(let text):
+            return ["method": "ms.remote.control",
+                    "params": ["Cmd": Data(text.utf8).base64EncodedString(), "DataOfCmd": "base64",
+                               "TypeOfRemote": "SendInputString"]]
+        case .textEnd:
+            return ["method": "ms.remote.control", "params": ["TypeOfRemote": "SendInputEnd"]]
+        case .app(let id, let type, _):
+            return TVQuick.appMessage(id: id, type: type)
+        }
+    }
+}
+
+enum Haptics {
+    private static let gen = UIImpactFeedbackGenerator(style: .light)
+    static func tap() { gen.impactOccurred() }
 }
